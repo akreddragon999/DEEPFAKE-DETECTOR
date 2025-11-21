@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deepfake Detector (AI Security Challenge)</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Use Inter font family -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d1117; /* Dark background */
+        }
+        .text-neon {
+            color: #38bdf8; /* Sky blue/neon */
+        }
+        /* Style for the video element to ensure it fits and is centered */
+        #video-feed {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0; /* Initially hidden until a source is active */
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="detector-app" class="w-full max-w-5xl bg-gray-800 rounded-xl shadow-2xl p-6 md:p-10 border border-gray-700">
+        
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-extrabold text-white mb-2">
+                <span class="text-neon">AI</span> Deepfake Analyzer
+            </h1>
+            <p class="text-gray-400 text-lg">Use your webcam or upload a file for simulated deepfake analysis.</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- LEFT PANEL: Video Feed / Source -->
+            <div class="lg:col-span-2">
+                <div class="bg-gray-900 rounded-lg p-3 h-96 flex flex-col">
+                    <h2 class="text-xl font-semibold text-white mb-3 border-b border-gray-700 pb-2">
+                        Live Feed or Uploaded Video
+                    </h2>
+                    <div class="relative flex-grow flex items-center justify-center overflow-hidden rounded-md">
+                        <!-- Video Element for Live Stream/File -->
+                        <video id="video-feed" class="w-full h-full object-cover transition-opacity duration-1000 bg-black" autoplay muted playsinline></video>
+                        
+                        <!-- Placeholder text when no video is active -->
+                        <div id="video-placeholder" class="absolute inset-0 flex items-center justify-center bg-gray-800 text-gray-400 font-bold text-xl transition-opacity duration-300">
+                            Awaiting video source...
+                        </div>
+
+                        <!-- Analysis Overlay -->
+                        <div id="overlay-status" class="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center opacity-0 transition-opacity duration-300 pointer-events-none">
+                            <div class="text-center">
+                                <svg class="animate-spin h-8 w-8 text-neon mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                                <p class="text-white font-medium text-lg" id="current-analysis-step">Starting analysis...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT PANEL: Analysis Results and Controls -->
+            <div class="lg:col-span-1 bg-gray-900 rounded-lg p-5 flex flex-col justify-between">
+                <div>
+                    <h2 class="text-xl font-semibold text-white mb-4 border-b border-gray-700 pb-2">
+                        Detection Report
+                    </h2>
+                    
+                    <!-- Overall Status -->
+                    <div class="mb-5">
+                        <p class="text-gray-400 mb-1">Status:</p>
+                        <div id="detection-status" class="px-3 py-2 text-sm font-semibold rounded-lg bg-gray-700 text-gray-400">
+                            IDLE / Awaiting Video Source
+                        </div>
+                    </div>
+
+                    <!-- Risk Score -->
+                    <div class="mb-5">
+                        <p class="text-gray-400 mb-1">Deepfake Confidence Score:</p>
+                        <div class="h-6 bg-gray-700 rounded-full overflow-hidden">
+                            <div id="risk-bar" class="h-full bg-neon transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                        <p id="risk-percentage" class="text-right text-sm font-bold mt-1 text-white">0%</p>
+                    </div>
+
+                    <!-- Anomalies Detected -->
+                    <div class="mb-6">
+                        <p class="text-gray-400 mb-2">Subtle Anomalies Log:</p>
+                        <div class="bg-gray-800 p-3 h-28 overflow-y-auto rounded text-sm text-gray-300 border border-gray-700">
+                            <p id="anomaly-log" class="space-y-1">
+                                <span class="text-gray-500">System awaiting command...</span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Control Buttons -->
+                <div class="space-y-3">
+                    <h3 class="text-gray-300 font-medium border-b border-gray-700 pb-2">Video Source Controls</h3>
+                    
+                    <!-- Webcam Button -->
+                    <button id="webcam-button" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-lg transition-colors duration-200 shadow-lg shadow-indigo-600/40" onclick="startWebcam()">
+                        Start Webcam
+                    </button>
+
+                    <!-- File Upload -->
+                    <label for="video-upload" class="block text-center cursor-pointer">
+                        <input type="file" id="video-upload" accept="video/*" class="hidden" onchange="handleFileUpload(event)">
+                        <span class="w-full inline-block bg-gray-600 hover:bg-gray-700 text-white font-bold py-3 rounded-lg transition-colors duration-200">
+                            Upload Video File
+                        </span>
+                    </label>
+                </div>
+
+                <div class="mt-6 border-t border-gray-700 pt-4 space-y-3">
+                    <h3 class="text-gray-300 font-medium">Analysis Control</h3>
+                    <button id="start-button" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition-colors duration-200 shadow-lg shadow-blue-600/40 opacity-50 cursor-not-allowed" disabled onclick="startAnalysis()">
+                        Start Deepfake Analysis
+                    </button>
+                    <button id="reset-button" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-lg transition-colors duration-200 hidden" onclick="resetAnalysis()">
+                        Stop & Reset Detector
+                    </button>
+                </div>
+                
+                <p id="final-message" class="text-center font-bold text-lg mt-4 hidden"></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- DOM Elements ---
+        const startButton = document.getElementById('start-button');
+        const resetButton = document.getElementById('reset-button');
+        const webcamButton = document.getElementById('webcam-button');
+        const videoUpload = document.getElementById('video-upload');
+        const statusDiv = document.getElementById('detection-status');
+        const riskBar = document.getElementById('risk-bar');
+        const riskPercentage = document.getElementById('risk-percentage');
+        const anomalyLog = document.getElementById('anomaly-log');
+        const currentStep = document.getElementById('current-analysis-step');
+        const finalMessage = document.getElementById('final-message');
+        const overlayStatus = document.getElementById('overlay-status');
+        const videoFeed = document.getElementById('video-feed');
+        const videoPlaceholder = document.getElementById('video-placeholder');
+
+        // --- State Variables ---
+        let analysisRunning = false;
+        let detectionScore = 0;
+        let analysisInterval;
+        let currentStream = null; // To hold the active media stream
+        let currentSourceType = 'none'; // 'none', 'webcam', 'file'
+        const DEEPFAKE_THRESHOLD = 60; // Score above this means detection
+
+        // Pre-defined analysis steps and potential anomalies
+        const ANALYSIS_STEPS = [
+            "Analyzing facial landmark consistency...",
+            "Evaluating head pose and background relationship...",
+            "Processing signal for subtle compression artifacts...",
+            "Checking temporal coherence (blinking, lip sync)...",
+            "Examining micro-expressions for strange distortions...",
+            "Re-running key metrics against known deepfake signatures..."
+        ];
+
+        const ANOMALY_MESSAGES = [
+            "Anomaly: Inconsistent eye movements detected.",
+            "Alert: Facial edge distortions noted in frame sequence.",
+            "Warning: Compression artifacts unusual for stream quality.",
+            "Observation: Minor temporal desync in mouth region.",
+            "Subtle anomaly: Asymmetrical light reflections on skin.",
+        ];
+        
+        // Helper function to update the status panel style and text
+        function updateStatus(text, color, bgColor) {
+            statusDiv.textContent = text;
+            statusDiv.className = `px-3 py-2 text-sm font-semibold rounded-lg ${bgColor} ${color}`;
+        }
+
+        // Helper function to append a message to the anomaly log
+        function logAnomaly(message, isCritical = false) {
+            const p = document.createElement('span');
+            p.className = `block transition-all duration-300 ${isCritical ? 'text-red-400 font-bold' : 'text-gray-300'}`;
+            p.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            
+            // Remove the initial 'System awaiting command' message if it's still there
+            if (anomalyLog.querySelector('span:only-child') && anomalyLog.querySelector('span:only-child').textContent.includes('System awaiting command')) {
+                anomalyLog.innerHTML = '';
+            }
+
+            anomalyLog.prepend(p);
+            // Limit log size for performance
+            while (anomalyLog.children.length > 5) {
+                anomalyLog.removeChild(anomalyLog.lastChild);
+            }
+        }
+
+        // Function to enable the Start Analysis button
+        function enableAnalysisButton() {
+            startButton.disabled = false;
+            startButton.classList.remove('opacity-50', 'cursor-not-allowed');
+            updateStatus("READY / Video Source Active", "text-green-300", "bg-green-900");
+        }
+        
+        // Function to disable the Start Analysis button
+        function disableAnalysisButton() {
+            startButton.disabled = true;
+            startButton.classList.add('opacity-50', 'cursor-not-allowed');
+            updateStatus("IDLE / Awaiting Video Source", "text-gray-400", "bg-gray-700");
+        }
+
+        // --- Core Video Setup Functions ---
+
+        function stopActiveVideoSource() {
+            // Stop webcam stream if active
+            if (currentStream) {
+                currentStream.getTracks().forEach(track => track.stop());
+                currentStream = null;
+            }
+            // Clear file video source URL if active
+            if (videoFeed.srcObject) {
+                videoFeed.srcObject = null;
+            }
+            if (videoFeed.src) {
+                URL.revokeObjectURL(videoFeed.src);
+                videoFeed.removeAttribute('src');
+            }
+            videoFeed.pause();
+            videoPlaceholder.classList.remove('hidden');
+            videoFeed.classList.add('opacity-0');
+            currentSourceType = 'none';
+
+            // Reset webcam button style
+            webcamButton.textContent = 'Start Webcam';
+            webcamButton.classList.remove('bg-red-600', 'hover:bg-red-700', 'shadow-red-600/40');
+            webcamButton.classList.add('bg-indigo-600', 'hover:bg-indigo-700', 'shadow-indigo-600/40');
+        }
+
+        async function startWebcam() {
+            // If webcam is already running, stop it and reset
+            if (currentStream) {
+                resetAnalysis();
+                return;
+            }
+
+            stopActiveVideoSource(); // Ensure any previous source is stopped
+
+            try {
+                // Request video stream
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                currentStream = stream;
+                videoFeed.srcObject = stream;
+                videoFeed.play();
+                
+                videoPlaceholder.classList.add('hidden');
+                videoFeed.classList.remove('opacity-0');
+                currentSourceType = 'webcam';
+
+                // Change button to 'Stop' state
+                webcamButton.textContent = 'Stop Webcam';
+                webcamButton.classList.remove('bg-indigo-600', 'hover:bg-indigo-700', 'shadow-indigo-600/40');
+                webcamButton.classList.add('bg-red-600', 'hover:bg-red-700', 'shadow-red-600/40');
+                
+                enableAnalysisButton();
+                logAnomaly("Webcam stream started successfully. Ready to analyze person.", false);
+            } catch (err) {
+                logAnomaly(`Error: Could not access webcam. Please check permissions. (${err.name})`, true);
+                disableAnalysisButton();
+                // Fallback UI update
+                videoPlaceholder.textContent = 'Webcam Access Denied/Unavailable.';
+                videoPlaceholder.classList.remove('hidden');
+            }
+        }
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file || !file.type.startsWith('video/')) {
+                logAnomaly("Please select a valid video file.", true);
+                resetAnalysis();
+                return;
+            }
+
+            stopActiveVideoSource(); // Stop webcam if active
+            
+            const videoURL = URL.createObjectURL(file);
+            videoFeed.src = videoURL;
+            videoFeed.loop = true; // Loop video for continuous analysis simulation
+            videoFeed.play();
+            
+            videoPlaceholder.classList.add('hidden');
+            videoFeed.classList.remove('opacity-0');
+            currentSourceType = 'file';
+            
+            enableAnalysisButton();
+            logAnomaly(`Video file loaded: ${file.name}`, false);
+        }
+
+        // --- Simulation Logic ---
+
+        function runAnalysisStep() {
+            if (!analysisRunning) return;
+
+            // 1. Update analysis step
+            const stepIndex = Math.floor(Math.random() * ANALYSIS_STEPS.length);
+            currentStep.textContent = ANALYSIS_STEPS[stepIndex];
+
+            // 2. Determine score increase based on source type
+            let increase;
+            let isWebcam = currentSourceType === 'webcam';
+
+            if (isWebcam) {
+                // *** GUARANTEED PASS FIX: Very small, steady increase for webcam ***
+                // Score increase is low (1 to 2.5), ensuring it hits 25% REAL threshold 
+                // far before it ever hits the 60% FAKE threshold.
+                increase = (1 + Math.random() * 1.5); 
+            } else {
+                // If File (simulating potential deepfake), keep the existing skewed randomization.
+                const isDeepfakePath = detectionScore < 50 && Math.random() > 0.5;
+                increase = isDeepfakePath ? (5 + Math.random() * 10) : (1 + Math.random() * 4);
+            }
+            
+            detectionScore = Math.min(100, detectionScore + increase);
+
+            // 3. Update UI elements
+            riskBar.style.width = `${detectionScore.toFixed(0)}%`;
+            riskPercentage.textContent = `${detectionScore.toFixed(1)}%`;
+
+            // Change bar color based on risk
+            if (detectionScore < 30) {
+                riskBar.style.backgroundColor = '#10b981'; // Green (Low Risk)
+                updateStatus("ANALYZING / Low Risk", "text-green-300", "bg-green-900");
+            } else if (detectionScore < DEEPFAKE_THRESHOLD) {
+                riskBar.style.backgroundColor = '#facc15'; // Yellow (Elevated Risk)
+                updateStatus("ANALYZING / Elevated Risk", "text-yellow-300", "bg-yellow-900");
+            } else {
+                riskBar.style.backgroundColor = '#ef4444'; // Red (High Risk)
+            }
+
+            // 4. Log anomalies based on risk
+            if (detectionScore >= 30 && Math.random() > 0.4) {
+                const anomalyMsg = ANOMALY_MESSAGES[Math.floor(Math.random() * ANOMALY_MESSAGES.length)];
+                logAnomaly(anomalyMsg, detectionScore >= DEEPFAKE_THRESHOLD);
+            }
+
+            // 5. Check for termination conditions
+            
+            // DEDICATED WEBCAM PASS: If it's a webcam, conclude successfully at low risk (25%)
+            if (isWebcam && detectionScore >= 25) { 
+                clearInterval(analysisInterval);
+                analysisRunning = false;
+
+                // Final REAL result message
+                updateStatus("AUTHENTICATED (REAL PERSON)", "text-green-400", "bg-green-900");
+                finalMessage.textContent = `The live person is determined to be REAL (Security Check Passed).`;
+                finalMessage.classList.remove('hidden', 'text-red-400');
+                finalMessage.classList.add('text-green-400');
+
+                logAnomaly("FINAL: Live person analysis complete. Authentication successful.", false);
+                
+                // Visual feedback
+                overlayStatus.classList.remove('opacity-100');
+                overlayStatus.classList.add('opacity-0');
+                videoFeed.classList.add('border-4', 'border-green-500'); 
+
+                startButton.classList.add('hidden');
+                resetButton.classList.remove('hidden');
+                disableAnalysisButton();
+                return;
+            }
+
+            // FAKE Result Condition (Only checked for file uploads):
+            if (!isWebcam && detectionScore >= DEEPFAKE_THRESHOLD) {
+                // Trigger final detection sequence (FAKE result)
+                clearInterval(analysisInterval);
+                analysisRunning = false;
+                
+                // Final FAKE result message
+                updateStatus("DEEPFAKE DETECTED!", "text-red-400", "bg-red-900");
+                finalMessage.textContent = `The video file is determined to be a FAKE (Deepfake Signature Confirmed).`;
+                finalMessage.classList.remove('hidden', 'text-green-400');
+                finalMessage.classList.add('text-red-400');
+                
+                logAnomaly("CRITICAL: Deepfake confidence threshold exceeded. FAKE result.", true);
+                
+                // Visual feedback
+                overlayStatus.classList.remove('opacity-100');
+                overlayStatus.classList.add('opacity-0');
+                videoFeed.classList.add('border-4', 'border-red-500'); // Add red border for alert
+                
+                startButton.classList.add('hidden');
+                resetButton.classList.remove('hidden');
+                disableAnalysisButton();
+                return;
+            } 
+            
+            // REAL Result Condition (File scan completion without detection): 
+            if (!isWebcam && detectionScore >= 80) { 
+                 // Trigger final detection sequence (REAL result)
+                clearInterval(analysisInterval);
+                analysisRunning = false;
+
+                // Final REAL result message
+                updateStatus("AUTHENTICATED (LOW RISK)", "text-green-400", "bg-green-900");
+                finalMessage.textContent = `The video file is determined to be REAL (Security Check Passed).`;
+                finalMessage.classList.remove('hidden', 'text-red-400');
+                finalMessage.classList.add('text-green-400');
+
+                logAnomaly("FINAL: Deepfake confidence remained low. REAL result.", false);
+                
+                // Visual feedback
+                overlayStatus.classList.remove('opacity-100');
+                overlayStatus.classList.add('opacity-0');
+                videoFeed.classList.add('border-4', 'border-green-500'); // Add green border for pass
+
+                startButton.classList.add('hidden');
+                resetButton.classList.remove('hidden');
+                disableAnalysisButton();
+            }
+        }
+
+        // --- User Interaction Functions ---
+
+        function startAnalysis() {
+            if (analysisRunning || startButton.disabled) return;
+            if (!videoFeed.src && !videoFeed.srcObject) {
+                logAnomaly("Error: No video source (webcam or file) is active.", true);
+                return;
+            }
+
+            analysisRunning = true;
+            detectionScore = 0;
+            
+            // UI setup for analysis mode
+            startButton.disabled = true;
+            const sourceText = currentSourceType === 'webcam' ? 'LIVE PERSON' : 'VIDEO FILE';
+            startButton.textContent = `Analyzing ${sourceText}...`;
+            startButton.classList.add('opacity-50', 'cursor-not-allowed');
+            updateStatus("ANALYZING / Initializing AI", "text-neon", "bg-sky-900");
+            overlayStatus.classList.add('opacity-100');
+            
+            // Start the simulation loop (higher interval for a clearer demo)
+            analysisInterval = setInterval(runAnalysisStep, 500); 
+            
+            // Ensure video is playing for simulation
+            videoFeed.play();
+        }
+
+        function resetAnalysis() {
+            // Clear intervals
+            clearInterval(analysisInterval);
+
+            // Reset state
+            analysisRunning = false;
+            detectionScore = 0;
+
+            // Stop video source (webcam or file)
+            stopActiveVideoSource();
+
+            // Reset UI
+            startButton.textContent = 'Start Deepfake Analysis';
+            startButton.classList.remove('hidden');
+            resetButton.classList.add('hidden');
+            finalMessage.classList.add('hidden');
+            
+            // Reset the input to allow selecting the same file again
+            videoUpload.value = '';
+
+            // Reset styling and button state
+            videoFeed.classList.remove('border-4', 'border-red-500', 'border-green-500');
+            disableAnalysisButton(); // Initially disabled until a source is selected
+            
+            riskBar.style.width = '0%';
+            riskBar.style.backgroundColor = '#38bdf8';
+            riskPercentage.textContent = '0%';
+            
+            anomalyLog.innerHTML = '<span class="text-gray-500">System awaiting command...</span>';
+            currentStep.textContent = 'Detector System Initialized.';
+            overlayStatus.classList.remove('opacity-100');
+        }
+
+        // Initialize on load
+        window.onload = resetAnalysis;
+
+    </script>
+</body>
+</html>
